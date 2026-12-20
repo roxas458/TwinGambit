@@ -18,17 +18,25 @@
         </svg>
         <span>Twin<b>Gambit</b></span>
       </div>
-      <span class="mode"><i data-icon="team"></i> Локальная партия · 2×2</span>
+      <span class="mode"><i data-icon="team"></i> <span id="mode">Тренировка · 2×2</span></span>
       <nav>
+        <button id="seriesBtn" title="Серия из четырёх партий" aria-label="Серия из четырёх партий">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v5q0 7-6 7T6 8ZM6 5H2q0 6 5 6m11-6h4q0 6-5 6m-5 4v5m-5 1h10"/></svg>
+          <span>Серия</span>
+        </button>
         <button id="rulesBtn"><i data-icon="book"></i>Правила</button>
         <button id="sound" title="Выключить звук" aria-label="Выключить звук"></button>
-        <button id="screen" aria-label="На весь экран" title="На весь экран"><i data-icon="expand"></i></button>
+        <button id="screen" aria-label="Доска на весь экран" aria-keyshortcuts="F" title="Доска на весь экран (F)"><i data-icon="expand"></i></button>
       </nav>
     </div>
   </header>
   <main>
     <section class="table" aria-label="Доска">
       <div id="board"></div>
+      <div id="focusTurn" class="corner" aria-live="polite"></div>
+      <button id="leaveFocus" class="corner" title="Выйти из полноэкранного режима (Esc)" aria-label="Выйти из полноэкранного режима"><i data-icon="shrink"></i></button>
+      <button id="focusReserve" class="corner" hidden></button>
+      <button id="focusBack" class="corner" hidden>К партии</button>
       <div id="notice" role="status" hidden></div>
     </section>
     <section class="turn panel" aria-live="polite">
@@ -40,7 +48,7 @@
       <div id="reserve" hidden></div>
     </section>
     <section class="teams panel">
-      <h2><i data-icon="team"></i>Команды</h2>
+      <h2><i data-icon="team"></i>Команды<button id="score" hidden title="Таблица серии"></button></h2>
       <div id="players"></div>
     </section>
     <section class="history panel">
@@ -56,7 +64,7 @@
       <div id="empty">
         <svg width="86" height="45" viewBox="0 0 86 45" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <circle cx="10" cy="33" r="5"/><path d="M19 30C48 30 20 6 46 7S48 36 70 17" stroke-dasharray="3 6"/><path d="m70 6 11 11M81 6 70 17"/>
-        </svg>Сделайте первый ход
+        </svg><span id="emptyText">Сделайте первый ход</span>
       </div>
       <div id="moves"></div>
       <div id="replay" hidden>
@@ -67,6 +75,8 @@
       </div>
     </section>
     <div class="actions">
+      <button id="standings" hidden>Таблица</button>
+      <button id="roundAction" class="primary" hidden></button>
       <button id="undo" title="Отменить ход"><i data-icon="undo"></i>Отменить</button>
       <button id="new" class="primary"><i data-icon="plus"></i>Новая партия</button>
     </div>
@@ -74,7 +84,7 @@
   <dialog id="rules" aria-labelledby="rulesHeading">
     <button class="close" aria-label="Закрыть"><i data-icon="close"></i></button>
     <h1 id="rulesHeading">Правила TwinGambit</h1>
-    <p>Версия 0.1 · Четыре игрока за одним экраном</p>
+    <p>Версия 0.2 · Четыре игрока за одним экраном</p>
     <h3>Два против двух</h3>
     <p>Красные и жёлтые играют против синих и зелёных. Союзники сидят напротив. Ходят по часовой стрелке, начиная с красных. Каждый управляет только своим цветом.</p>
     <h3>Как победить</h3>
@@ -84,8 +94,39 @@
     <h3>Ходы и превращения</h3>
     <p>Нажмите на фигуру и на отмеченную клетку. Фигуры ходят как в шахматах. Пешки идут от своего края, бьют по диагонали и на 8-й линии превращаются в ферзя, ладью, слона или коня. При взятии такая фигура возвращается в резерв пешкой.</p>
     <p>Рокировка разрешена по обычным правилам. Взятия на проходе нет. Пат или третье повторение позиции с той же очередью, правами хода и резервами дают ничью.</p>
+    <h3>Серия из четырёх партий</h3>
+    <p>Откройте «Серия» с кубком вверху. Пары А и Б сохраняют состав. После каждой партии игроки сдвигаются по часовой стрелке на одно место. Победа приносит одно очко, ничья — по половине. При равном счёте после четырёх партий фиксируется ничья.</p>
+    <p>В серии отмена хода отключена. Через «Завершить» команда на ходу может сдаться, а обе пары могут согласиться на ничью. Эти решения подтверждаются за общим экраном. Записи тренировки и серии сохраняются отдельно.</p>
+    <h3>Доска на весь экран</h3>
+    <p>Нажмите значок разворота вверху справа или клавишу F. Когда есть фигуры для постановки, внизу слева появится «Резерв». Чтобы вернуть панели, нажмите Esc или значок сворачивания.</p>
     <h3>Разбор партии</h3>
     <p>Выберите ход в истории или используйте стрелки ← и →. Запись можно скачать и открыть снова кнопками в заголовке истории. Отмена доступна для тренировок.</p>
+  </dialog>
+  <dialog id="setup" aria-labelledby="setupHeading">
+    <button class="close" aria-label="Закрыть"><i data-icon="close"></i></button>
+    <div class="kicker">2 × 2 · Четыре партии</div>
+    <h1 id="setupHeading">Новая серия</h1>
+    <p>Союзники играют друг напротив друга. Каждый побывает на всех четырёх местах.</p>
+    <form id="roster">
+      <div id="seats"></div>
+      <p class="hint">За победу — 1 очко, за ничью — ½. Отмены ходов нет.</p>
+      <p id="rosterError" role="alert"></p>
+      <button class="primary">Начать серию <i data-icon="arrow"></i></button>
+    </form>
+  </dialog>
+  <dialog id="tableDialog" aria-labelledby="seriesHeading">
+    <button class="close" aria-label="Закрыть"><i data-icon="close"></i></button>
+    <div class="kicker">Четыре партии · 2 × 2</div>
+    <h1 id="seriesHeading"></h1>
+    <div id="totals"></div>
+    <div id="rounds"></div>
+    <p id="balance"></p>
+    <button id="continueSeries" class="primary"></button>
+    <div class="links">
+      <button id="downloadSeries">Скачать серию</button>
+      <button id="practiceBtn">К тренировке</button>
+      <button id="freshSeries">Новая серия</button>
+    </div>
   </dialog>
   <dialog id="prompt" aria-labelledby="question">
     <button class="close" aria-label="Закрыть"><i data-icon="close"></i></button>
@@ -94,7 +135,9 @@
   </dialog>
   <script src="game/engine.js"></script>
   <script src="game/match.js"></script>
+  <script src="game/series.js"></script>
   <script src="game/art.js"></script>
   <script src="game/ui.js"></script>
+  <script src="game/series-ui.js"></script>
 </body>
 </html>

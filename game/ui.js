@@ -6,7 +6,15 @@ const $ = id => document.getElementById(id)
 const names = ['Красные','Синие','Жёлтые','Зелёные']
 const types = {K:'Король',Q:'Ферзь',R:'Ладья',B:'Слон',N:'Конь',P:'Пешка'}
 const storage = 'TwinGambit/0.1'
-let match = new Match()
+let practice = new Match()
+let series = null
+let round = null
+let match = practice
+const inSeries = () => round !== null
+const ending = () => inSeries() ? series.reason(round) : match.end
+const teamLabel = team => 'Команда '+['А','Б'][team]
+const endNames = {mate:'Мат',stalemate:'Пат',repetition:'Троекратный повтор',
+  agreement:'По соглашению',resignation:'Сдача'}
 let cursor = 0
 let selected = null, legal = [], drag = null
 let muted = false, audio, noticeTimer
@@ -55,7 +63,7 @@ function buildBoard() {
 function paintBoard() {
   const {board,turn} = match.states[cursor]
   const last = match.moves[cursor-1]
-  const playing = live() && !match.end
+  const playing = live() && !ending()
   for (const [i,cell] of cells) {
     const p = board[i]
     const target = legal.some(m => m.to === i)
@@ -77,31 +85,42 @@ function paintBoard() {
 
 function paintStatus() {
   const {turn,board,reserves} = match.states[cursor]
-  const end = live() && match.end
+  const end = live() && ending()
   let title = names[turn]
   let heading = live() ? 'Ход ' + (cursor+1) : 'Разбор · ход ' + cursor
   if (game.inCheck(board,turn)) heading += ' · шах'
-  if (end === 'mate') {
-    heading = 'Мат · победила'
-    title = 'Команда '+(2-turn%2)
+  if (end === 'mate' || end === 'resignation') {
+    heading = endNames[end]+' · победила'
+    title = inSeries() ? teamLabel(series.winner(round)) : 'Команда '+(2-turn%2)
   } else if (end) {
-    heading = end === 'stalemate' ? 'Пат' : 'Троекратный повтор'
+    heading = endNames[end]
     title = 'Ничья'
   }
   $('turnText').parentElement.style.setProperty('--color',end ? 'var(--mint)' : color(turn))
   $('turnText').innerHTML = `<div class="eyebrow"><span class="dot"></span>${heading}</div><div id="title">${title}</div>`
-  $('players').innerHTML = [0,1].map(t=>`<div class="team"><small>Команда ${t+1}</small>` +
-    [t,t+2].map(side => {
+  if (inSeries() && !end) {
+    $('title').innerHTML = '<span class="nickname"></span><span class="byline">'+names[turn]+' · '+teamLabel(series.team(turn,round))+'</span>'
+    $('title').firstChild.textContent = series.player(turn,round)
+  }
+  $('players').innerHTML = [0,1].map(t=>`<div class="team"><small>${inSeries() ? teamLabel(t) : 'Команда '+(t+1)}</small>` +
+    [t,t+2].map(seat => {
+      const side = inSeries() ? (seat+round)%4 : seat
       const current = turn === side && !end
       const count = reserves[side].length
       const summary = [...new Set(reserves[side])].map(type =>
         types[type]+' × '+reserves[side].filter(t=>t===type).length).join(', ')
       const check = game.inCheck(board,side)
       return `<div class="player ${current?'current':''}" style="--color:${color(side)}">
-        ${piece(side,'K')}${names[side]}${check ? '<b title="Шах">!</b>' : ''}
+        ${piece(side,'K')}${inSeries() ? '<span class="nickname" data-color="'+side+'"></span>' : names[side]}${check ? '<b title="Шах">!</b>' : ''}
         ${count ? '<button class="count" aria-label="Резерв · '+names[side]+'" title="'+summary+'" data-side="'+side+'">+'+count+'</button>' : ''}
         ${current?'<span class="dot"></span>':''}</div>`
     }).join('')+'</div>').join('')
+  for (const label of $('players').querySelectorAll('[data-color]')) {
+    const side = Number(label.dataset.color)
+    label.textContent = series.player(side,round)
+    label.title = names[side]+' · '+label.textContent
+  }
+  paintCorners(turn,end,title,heading,reserves[turn])
   const reserve = $('reserve')
   reserve.hidden = !reserves[turn].length || !!end
   reserve.textContent = 'Резерв'
@@ -121,10 +140,11 @@ function paintStatus() {
 function paintHistory() {
   const count = match.moves.length
   $('empty').hidden = !!count
+  $('emptyText').textContent = ending() ? 'Партия без ходов' : 'Сделайте первый ход'
   $('replay').hidden = !count
   $('moves').hidden = !count
-  $('undo').disabled = !count || !live()
-  $('save').disabled = !count
+  $('undo').disabled = inSeries() || !count || !live()
+  $('save').disabled = !count && !inSeries()
   $('prev').disabled = !cursor
   $('next').disabled = $('live').disabled = live()
   $('counter').textContent = cursor+' / '+count
@@ -133,8 +153,9 @@ function paintHistory() {
     const type = m.drop || board[m.from].type
     const prefix = m.drop ? '@' : game.name(m.from)+(board[m.to]?' × ':' → ')
     const text = prefix + game.name(m.to) + (m.promote ? '='+m.promote : '')
-    return `<button class="record ${i+1===cursor?'active':''}" data-step="${i+1}"><small>${i+1}.</small>
-      ${piece(turn,type)}${names[turn]}<strong>${text}</strong></button>`
+    const block = match.blocksCheck(i)
+    return `<button class="record ${i+1===cursor?'active':''} ${block?'block':''}"  data-step="${i+1}"><small>${i+1}.</small>
+      ${piece(turn,type)}${block?'Защита от шаха':names[turn]}<strong>${text}</strong></button>`
   }).join('')
   const row = $('moves').children[cursor-1]
   if (row) $('moves').scrollTop = row.offsetTop - $('moves').offsetTop - $('moves').clientHeight/2
@@ -148,11 +169,12 @@ function show(index) {
   paintBoard()
   paintStatus()
   paintHistory()
+  paintMode()
 }
 
 function update() {
   show(match.moves.length)
-  try { localStorage.setItem(storage,match.export()) }
+  try { saveSession() }
   catch { notice('Автосохранение недоступно. Скачайте запись партии.') }
 }
 
@@ -176,10 +198,12 @@ function sound(capture) {
 function perform(move) {
   const captured = match.current.board[move.to]
   const recipient = game.partner(match.current.turn)
-  match.append(move)
+  if (inSeries()) series.append(move)
+  else match.append(move)
   update()
   sound(!!captured)
   if (match.end) {
+    if (inSeries()) return showStandings()
     notice(match.end === 'mate' ? 'Мат! Победила команда '+(2-match.current.turn%2) : 'Партия завершена вничью')
   } else if (captured) {
     notice(names[recipient]+' получили фигуру в резерв · '+types[captured.promoted?'P':captured.type])
@@ -188,7 +212,7 @@ function perform(move) {
 
 function choose(source) {
   if (!live()) return notice('Вернитесь к партии, чтобы сделать ход')
-  if (match.end) return notice('Партия завершена')
+  if (ending()) return notice('Партия завершена')
   const options = legal.filter(m=>m.to===source)
   if (options.length === 1) return perform(options[0])
   if (options.length > 1) {
@@ -266,12 +290,13 @@ function promptUser(title,description,options) {
 
 function replaceMatch(newMatch,loading) {
   const action = () => {
-    match = newMatch
+    round = null
+    practice = match = newMatch
     update()
     if (loading) show(0)
   }
   promptUser(loading?'Загрузить партию?':'Начать новую партию?',
-    match.moves.length ? 'Текущая партия будет заменена. Чтобы сохранить её, сначала скачайте запись.' :
+    practice.moves.length ? 'Текущая тренировка будет заменена. Чтобы сохранить её, сначала скачайте запись.' :
       'Красные и жёлтые против синих и зелёных. Первыми ходят красные.',
     [{label:'Отмена'},{label:loading?'Загрузить':'Начать',style:'primary',action}])
 }
@@ -285,7 +310,7 @@ $('players').onclick = event => {
   promptUser('Резерв · '+names[side],summary,[{label:'Закрыть'}])
 }
 $('new').onclick = () => replaceMatch(new Match(),false)
-$('undo').onclick = () => { match.undo(); update() }
+$('undo').onclick = () => { if (!inSeries() && live()) { match.undo(); update() } }
 $('rulesBtn').onclick = () => $('rules').showModal()
 document.querySelectorAll('.close').forEach(button=>button.onclick=()=>button.closest('dialog').close())
 $('moves').onclick = event => {
@@ -299,12 +324,20 @@ document.addEventListener('keydown',event=>{
   if (document.querySelector('dialog[open]') || drag || event.altKey || event.ctrlKey) return
   if (event.key === 'ArrowLeft') show(cursor-1)
   if (event.key === 'ArrowRight') show(cursor+1)
-  if (event.key === 'Escape') show(cursor)
+  if (event.key === 'Escape') {
+    if (focused()) leaveFocus()
+    else show(cursor)
+  }
+  if (event.code === 'KeyF' && !event.repeat && !event.metaKey) {
+    if (focused()) leaveFocus()
+    else enterFocus()
+  }
 })
-$('save').onclick = () => {
+$('save').onclick = () => download(inSeries() ? series : match)
+function download(record) {
   const link = document.createElement('a')
-  link.download = 'TwinGambit-'+Date.now()+'.json'
-  link.href = URL.createObjectURL(new Blob([match.export()],{type:'application/json'}))
+  link.download = (record instanceof Series ? 'TwinGambit-Series-' : 'TwinGambit-')+Date.now()+'.json'
+  link.href = URL.createObjectURL(new Blob([record.export()],{type:'application/json'}))
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
@@ -314,8 +347,11 @@ $('file').onchange = async () => {
   $('file').value = ''
   if (!file) return
   if (file.size > 2000000) return notice('Размер файла превышает 2 МБ')
-  try { replaceMatch(Match.restore(await file.text()),true) }
-  catch { notice('Не удалось прочитать запись TwinGambit 0.1') }
+  try {
+    const text = await file.text()
+    if (JSON.parse(text).format) confirmSeriesImport(Series.restore(text))
+    else replaceMatch(Match.restore(text),true)
+  } catch { notice('Не удалось прочитать запись TwinGambit') }
 }
 $('sound').onclick = () => {
   muted = !muted
@@ -324,23 +360,60 @@ $('sound').onclick = () => {
   $('sound').setAttribute('aria-label',$('sound').title)
   sound(false)
 }
-$('screen').hidden = !document.fullscreenEnabled
-$('screen').onclick = async () => {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen()
-    else await document.documentElement.requestFullscreen()
-  } catch { notice('Полноэкранный режим недоступен') }
+
+// Keep the largest possible square even where the Fullscreen API is blocked.
+const focused = () => document.body.classList.contains('board-only')
+function paintCorners(side,end,title,heading,reserve) {
+  const panel = $('focusTurn')
+  panel.style.setProperty('--color',end ? 'var(--mint)' : color(side))
+  panel.innerHTML = '<small></small><strong></strong><span></span>'
+  panel.querySelector('small').textContent = heading
+  panel.querySelector('strong').textContent = title
+  panel.querySelector('span').textContent = inSeries() && !end ? series.player(side,round) : ''
+  $('focusReserve').hidden = !reserve.length || !!end || !live()
+  $('focusReserve').textContent = 'Резерв · '+reserve.length
+  $('focusBack').hidden = live() && !ending()
+  $('focusBack').textContent = !live() ? 'К партии' : inSeries() ? 'Таблица' : 'Новая игра'
 }
+
+async function enterFocus() {
+  document.body.classList.add('board-only')
+  $('leaveFocus').focus({preventScroll:true})
+  if (document.fullscreenEnabled && !document.fullscreenElement) {
+    try { await document.documentElement.requestFullscreen() }
+    catch { /* The in-page board still fills the viewport. */ }
+  }
+}
+
+function restorePanels() {
+  document.body.classList.remove('board-only')
+  if (!document.querySelector('dialog[open]')) $('screen').focus({preventScroll:true})
+}
+
+async function leaveFocus() {
+  restorePanels()
+  if (document.fullscreenElement) {
+    try { await document.exitFullscreen() }
+    catch { notice('Для выхода нажмите Esc') }
+  }
+}
+
+$('screen').onclick = enterFocus
+$('leaveFocus').onclick = leaveFocus
 document.onfullscreenchange = () => {
-  const full = !!document.fullscreenElement
-  $('screen').innerHTML = icon(full?'shrink':'expand')
-  $('screen').title = full?'Выйти из полноэкранного режима':'На весь экран'
-  $('screen').setAttribute('aria-label',$('screen').title)
+  if (!document.fullscreenElement && focused()) restorePanels()
 }
-buildBoard()
-$('sound').innerHTML = icon('sound')
-try {
-  const saved = localStorage.getItem(storage)
-  if (saved) match = Match.restore(saved)
-} catch { /* A missing or unreadable local save must not block a new game. */ }
-show(match.moves.length)
+$('focusBack').onclick = () => {
+  if (!live()) show(match.moves.length)
+  else if (inSeries()) showStandings()
+  else replaceMatch(new Match(),false)
+}
+$('focusReserve').onclick = () => {
+  const {turn,reserves} = match.current
+  const reserve = reserves[turn]
+  const choices = [...new Set(reserve)].map(type => ({
+    html:piece(turn,type)+'×'+reserve.filter(t=>t===type).length,
+    label:types[type],style:'choice',action:()=>choose(type)
+  }))
+  promptUser('Резерв · '+names[turn],'Выберите фигуру для постановки.',choices)
+}

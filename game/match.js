@@ -25,6 +25,11 @@ const Match = (() => {
     }
     get current() { return this.states.at(-1) }
 
+    blocksCheck(index) {
+      const before = this.states[index]
+      return !!this.moves[index]?.drop && engine.inCheck(before.board,before.turn)
+    }
+
     append(request) {
       if (this.end) throw new Error('Game over')
       const {move:action,next} = engine.advance(this.current,request)
