@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11151d">
+  <title>TwinGambit — командные шахматы 2×2</title>
+  <link rel="stylesheet" href="game/style.css">
+</head>
+<body>
+  <header>
+    <div class="top">
+      <div class="brand">
+        <svg viewBox="0 0 52 46" aria-hidden="true">
+          <path fill="#598884" d="M25 42H4l3-6q1-12 9-21l-2-9 10 5 5-7 9 23Z"/>
+          <path fill="#77ebca" stroke="#131820" stroke-width="2.6" stroke-linejoin="round" d="M12 43l4-7Q13 17 30 9L35 2l2 9 11 12-4 8-11-3-3-4q-3 7 5 12l4 7Z"/>
+          <path stroke="#131820" stroke-width="2.8" d="M34 17l4 2M16 36h19"/>
+        </svg>
+        <span>Twin<b>Gambit</b></span>
+      </div>
+      <span class="mode"><i data-icon="team"></i> Локальная партия · 2×2</span>
+      <nav>
+        <button id="rulesBtn"><i data-icon="book"></i>Правила</button>
+        <button id="sound" title="Выключить звук" aria-label="Выключить звук"></button>
+        <button id="screen" aria-label="На весь экран" title="На весь экран"><i data-icon="expand"></i></button>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="table" aria-label="Доска">
+      <div id="board"></div>
+      <div id="notice" role="status" hidden></div>
+    </section>
+    <section class="turn panel" aria-live="polite">
+      <svg class="horse" viewBox="0 0 120 112" aria-hidden="true">
+        <path fill="currentColor" d="M115 113H25l10-17Q59 75 54 54l-9 10-24 6L9 54l28-31L41 4l13 11q33 2 47 29L82 34Q103 52 109 88L94 78Z"/>
+        <path fill="#171c26" d="m31 41 13-9-3 8ZM16 55l7-5-3 7Zm41-31q34 9 32 52L77 62l6 27-16-3q20-36-10-62Z"/>
+      </svg>
+      <div id="turnText"></div>
+      <div id="reserve" hidden></div>
+    </section>
+    <section class="teams panel">
+      <h2><i data-icon="team"></i>Команды</h2>
+      <div id="players"></div>
+    </section>
+    <section class="history panel">
+      <h2><i data-icon="history"></i>История ходов
+        <button id="load" title="Загрузить партию" aria-label="Загрузить партию">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v5h16v-5M12 15V3m-5 5 5-5 5 5"/></svg>
+        </button>
+        <button id="save" title="Скачать партию" aria-label="Скачать партию">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/></svg>
+        </button>
+      </h2>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <div id="empty">
+        <svg width="86" height="45" viewBox="0 0 86 45" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="10" cy="33" r="5"/><path d="M19 30C48 30 20 6 46 7S48 36 70 17" stroke-dasharray="3 6"/><path d="m70 6 11 11M81 6 70 17"/>
+        </svg>Сделайте первый ход
+      </div>
+      <div id="moves"></div>
+      <div id="replay" hidden>
+        <button id="prev" aria-label="Предыдущий ход">‹</button>
+        <span id="counter"></span>
+        <button id="next" aria-label="Следующий ход">›</button>
+        <button id="live">К партии</button>
+      </div>
+    </section>
+    <div class="actions">
+      <button id="undo" title="Отменить ход"><i data-icon="undo"></i>Отменить</button>
+      <button id="new" class="primary"><i data-icon="plus"></i>Новая партия</button>
+    </div>
+  </main>
+  <dialog id="rules" aria-labelledby="rulesHeading">
+    <button class="close" aria-label="Закрыть"><i data-icon="close"></i></button>
+    <h1 id="rulesHeading">Правила TwinGambit</h1>
+    <p>Версия 0.1 · Четыре игрока за одним экраном</p>
+    <h3>Два против двух</h3>
+    <p>Красные и жёлтые играют против синих и зелёных. Союзники сидят напротив. Ходят по часовой стрелке, начиная с красных. Каждый управляет только своим цветом.</p>
+    <h3>Как победить</h3>
+    <p>Поставьте мат любому из двух соперников. Мат проверяется, когда наступает очередь игрока под шахом. До этого его может выручить напарник. Завершать свой ход под шахом нельзя. Королей не берут.</p>
+    <h3>Резерв напарника</h3>
+    <p>Забрали коня? У вашего союзника появляется конь его цвета. Вместо обычного хода он может выбрать его в резерве и поставить на свободную клетку, даже с шахом. Пешку можно ставить только со 2-й по 7-ю линию от своего края. Из резерва она ходит без двойного шага.</p>
+    <h3>Ходы и превращения</h3>
+    <p>Нажмите на фигуру и на отмеченную клетку. Фигуры ходят как в шахматах. Пешки идут от своего края, бьют по диагонали и на 8-й линии превращаются в ферзя, ладью, слона или коня. При взятии такая фигура возвращается в резерв пешкой.</p>
+    <p>Рокировка разрешена по обычным правилам. Взятия на проходе нет. Пат или третье повторение позиции с той же очередью, правами хода и резервами дают ничью.</p>
+    <h3>Разбор партии</h3>
+    <p>Выберите ход в истории или используйте стрелки ← и →. Запись можно скачать и открыть снова кнопками в заголовке истории. Отмена доступна для тренировок.</p>
+  </dialog>
+  <dialog id="prompt" aria-labelledby="question">
+    <button class="close" aria-label="Закрыть"><i data-icon="close"></i></button>
+    <h1 id="question"></h1><p id="details"></p>
+    <div id="options"></div>
+  </dialog>
+  <script src="game/engine.js"></script>
+  <script src="game/match.js"></script>
+  <script src="game/art.js"></script>
+  <script src="game/ui.js"></script>
+</body>
+</html>
